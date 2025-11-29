@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Simulados Inteligentes — Histórico & Dashboard</title>
+
+  <!-- Bootstrap -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root{--bg:#071427;--card:#0b2638;--muted:#9fb3c8}
+    body{background:linear-gradient(180deg,#041021 0%,#062438 60%);color:#eaf6ff;font-family:Inter,system-ui,Arial;padding:28px}
+    .card-soft{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border:1px solid rgba(255,255,255,0.04); box-shadow:0 6px 30px rgba(0,0,0,0.5)}
+    .small-muted{color:var(--muted)}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#0d6efd,#6610f2);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+    pre.json-preview{background:#02131b;color:#dff3ff;padding:12px;border-radius:8px;max-height:260px;overflow:auto}
+    .tag{font-size:.78rem;padding:.2rem .5rem;border-radius:999px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.02)}
+    div#quizArea,canvas#lineChart{
+    color:white
+}.h1, .h2, .h3, .h4, .h5, .h6, h1, h2, h3, h4, h5, h6,.card{
+    color: #dff3ff;
+}
+/* CSS simples para transição */
+section.col-lg-5 {
+  transition: width 0.3s;
+}
+section.col-lg-4.d-none ~ section.col-lg-5 {
+  width: 70%; /* ou 100% se quiser ocupar todo o espaço */
+}
+section.col-lg-3.d-none ~ section.col-lg-5 {
+  width: 70%; /* ajuste conforme necessário */
+}
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex gap-3 align-items-center">
+      <div class="logo">Q</div>
+      <div>
+        <h4 class="mb-0">Simulados Inteligentes</h4>
+        <small class="small-muted">Histórico avançado • Ranking por matéria • Radar de fraquezas</small>
+      </div>
+    </div>
+    <div>
+      <button id="exportAll" class="btn btn-sm btn-outline-light me-2">Export JSON</button>
+      <button id="importBtn" class="btn btn-sm btn-outline-light">Import JSON</button>
+      <input id="importFile" type="file" accept="application/json" hidden>
+    </div>
+  </header>
+
+  <div class="row g-4">
+    <!-- Left: Controls & Generate -->
+    <section id="colControls"  class="col-lg-4">
+      <div class="card card-soft p-3 mb-3">
+        <h5>Configurações & Geração</h5>
+        <!-- Para Configurações & Geração -->
+<button id="toggleControls" class="btn btn-sm btn-outline-light mb-2">⇔</button>
+        <div class="mb-2">
+          <label class="form-label small-muted">API Key (opcional)</label>
+          <input id="apiKey" class="form-control form-control-sm" placeholder="sk-..." type="password">
+        </div>
+
+        <select id="banca" class="form-select mb-2">
+          <option value="FGV">FGV</option>
+          <option value="CEBRASPE">CEBRASPE</option>
+          <option value="CESGRANRIO">Cesgranrio</option>
+          <option value="FCC">FCC</option>
+          <option value="VUNESP">Vunesp</option>
+        </select>
+
+        <select id="materia" class="mb-2 form-select">
+          <option value="Língua Portuguesa">Língua Portuguesa</option>
+          <option value="Direito Administrativo">Direito Administrativo</option>
+          <option value="Direito Constitucional">Direito Constitucional</option>
+          <option value="Raciocínio Lógico">Raciocínio Lógico</option>
+          <option value="Informática">Informática</option>
+        </select>
+
+        <div class="mb-2">
+          <label class="form-label small-muted">Quantidade</label>
+          <input id="qtd" type="number" value="10" min="1" max="50" class="form-control form-control-sm">
+        </div>
+
+        <div class="d-flex gap-2 mt-2">
+          <button id="generateBtn" class="btn btn-primary w-100">Gerar Questionário</button>
+          <button id="loadSample" class="btn btn-outline-light">Amostra</button>
+        </div>
+
+        <div class="mt-3 small-muted">
+          <div class="mb-1">Storage: <span id="storageCount" class="tag">0 sim.</span></div>
+          <div>As sessões são salvas automaticamente no <strong>localStorage</strong>.</div>
+        </div>
+      </div>
+
+      <div class="card card-soft p-3">
+        <h6>Histórico Rápido</h6>
+        <div id="historyList" style="max-height:320px;overflow:auto"></div>
+      </div>
+    </section>
+
+    <!-- Middle: Questões & Resultado -->
+    <section class="col-lg-5">
+      <div class="card card-soft p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="mb-0">Questionário</h5>
+          <small class="small-muted">Responda e finalize para salvar</small>
+        </div>
+
+        <div id="quizArea">Nenhum questionário gerado.</div>
+
+        <div class="d-flex gap-2 mt-3">
+          <button id="finalizeBtn" class="btn btn-success flex-grow-1" disabled>Finalizar & Corrigir</button>
+          <button id="discardBtn" class="btn btn-outline-light">Descartar</button>
+        </div>
+
+        <hr>
+        <div id="resultSummary" style="display:none">
+          <h6>Resultado</h6>
+          <div>Acertos: <span id="resAcertos">0</span> • Erros: <span id="resErros">0</span> • %: <span id="resPerc">0</span>%</div>
+          <div class="mt-2 small-muted" id="quickSuggestions"></div>
+        </div>
+      </div>
+
+      <div class="card card-soft p-3 d-none">
+        <h6>JSON do Simulado (Preview)</h6>
+        <pre id="jsonPreview" class="json-preview mb-0">—</pre>
+      </div>
+    </section>
+
+    <!-- Right: Dashboard -->
+    <section id="colDashboard" class="col-lg-3">
+      <div class="card card-soft p-3 mb-3">
+        <h6>Dashboard</h6>
+        <!-- Para Dashboard lateral -->
+<button id="toggleDashboard" class="btn btn-sm btn-outline-light mb-2">⇔</button>
+        <canvas id="lineChart" style="height:180px"></canvas>
+        <hr>
+        <div class="d-flex justify-content-between small-muted">
+          <div>Melhor: <strong id="bestScore">—</strong></div>
+          <div>Último: <strong id="lastScore">—</strong></div>
+        </div>
+      </div>
+
+      <div class="card card-soft p-3 mb-3">
+        <h6>Ranking por Matéria</h6>
+        <div id="rankingArea" style="min-height:140px">—</div>
+      </div>
+
+      <div class="card card-soft p-3">
+        <h6>Radar de Fraquezas</h6>
+        <canvas id="radarChart" style="height:220px"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <footer class="text-center mt-4 small-muted">LocalStorage como DB por padrão — exporte/importe para backup</footer>
+</div>
+
+<script>
+/* ------------------------------
+  Storage model (localStorage)
+  - sessions: array of {id, date, banca, materia, qtd, questions[], answers[], corrects[], scorePct, weaknesses: {topic: wrongCount}}
+-------------------------------*/
+/* DOM helpers */
+
+const colControls = document.getElementById('colControls');
+const colDashboard = document.getElementById('colDashboard');
+
+document.getElementById('toggleControls').addEventListener('click', () => {
+  colControls.classList.toggle('d-none');
+});
+document.getElementById('toggleDashboard').addEventListener('click', () => {
+  colDashboard.classList.toggle('d-none');
+});
+
+const STORAGE_KEY = 'simulados_v2';
+const getStorage = () => JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+const setStorage = (v) => localStorage.setItem(STORAGE_KEY, JSON.stringify(v));
+const saveSession = (session) => { const all = getStorage(); all.unshift(session); setStorage(all); refreshUI(); };
+
+function refreshUI(){
+  const all = getStorage();
+  $('storageCount').textContent = `${all.length} sim.`;
+  renderHistory(all);
+  updateDashboard(all);
+}
+
+/* DOM helpers */
+const $ = id => document.getElementById(id);
+
+/* render history list */
+function renderHistory(all){
+  const list = $('historyList');
+  list.innerHTML = '';
+  if(all.length === 0){ list.innerHTML = '<div class="small-muted">Sem históricos.</div>'; return; }
+  all.slice(0,30).forEach((s, idx) => {
+    const node = document.createElement('div');
+    node.className = 'd-flex align-items-center justify-content-between py-2 border-bottom';
+    node.innerHTML = `
+      <div>
+        <div><strong>${s.materia}</strong> <span class="small-muted">• ${s.banca}</span></div>
+        <div class="small-muted">${new Date(s.date).toLocaleString()} — ${s.qtd} q.</div>
+      </div>
+      <div class="text-end">
+        <div><strong>${s.scorePct}%</strong></div>
+        <div class="mt-2 d-flex gap-1">
+          <button class="btn btn-sm btn-outline-light" data-action="view" data-idx="${idx}">Ver</button>
+          <button class="btn btn-sm btn-outline-danger" data-action="del" data-idx="${idx}">Apagar</button>
+        </div>
+      </div>
+    `;
+    list.appendChild(node);
+  });
+}
+
+/* view / delete handlers for history */
+$('historyList').addEventListener('click', (ev) => {
+  const btn = ev.target.closest('button');
+  if(!btn) return;
+  const idx = Number(btn.dataset.idx || 0);
+  const all = getStorage();
+  const session = all[idx];
+  if(btn.dataset.action === 'view'){
+    $('jsonPreview').textContent = JSON.stringify(session, null, 2);
+    alert(`Sessão: ${session.materia} — ${session.scorePct}%`);
+  } else if(btn.dataset.action === 'del'){
+    if(!confirm('Apagar esta sessão?')) return;
+    all.splice(idx,1);
+    setStorage(all);
+    refreshUI();
+  }
+});
+
+
+/* sample generator */
+const bancaInfo = {
+  "FGV": `
+A Fundação Getúlio Vargas (FGV) usa questões de múltipla escolha difíceis, enunciados curtos e complexos, pouco texto, cobrança pesada de interpretação e gramática. Muitas questões polêmicas. TI costuma ser avançado. Notas de corte baixas.
+  `,
+  "CEBRASPE": `
+A banca CEBRASPE usa questões de CERTO e ERRADO RESPECITVAMENTE, punição por erro, muitas pegadinhas, frases longas, dupla negação, palavras com prefixos que induzem ao erro. Estratégia é essencial. Nota de corte média/alta.
+  `,
+  "CESGRANRIO": `
+A Cesgranrio usa questões contextualizadas, com textos longos, abordagem interdisciplinar e poucas questões por prova. Nem sempre todo o edital aparece. Questões objetivas com forte contextualização.
+  `,
+  "FCC": `
+A FCC é tradicional, justa e previsível. Português clássico, sem pegadinhas, mas nível alto. Questões bem estruturadas. Muito usada em tribunais e fazendas estaduais. Nota de corte alta.
+  `,
+  "VUNESP": `
+A Vunesp é justa, direta e sem pegadinhas. Dificuldade moderada, estilo tradicional. Bastante utilizada em concursos de SP, especialmente TJ-SP. Nota de corte alta.
+  `
+};
+
+async function generateQuiz({ banca, materia, qtd, apiKey }) {
+
+  const descricao = bancaInfo[banca] || "";
+
+
+
+  if (apiKey) {
+
+    const prompt = `
+Você é uma IA treinada para gerar questões exatamente no estilo da banca "${banca}".
+
+Descrição da banca:
+${descricao}
+
+Gere ${qtd} questões objetivas do estilo real da banca ${banca},
+para a matéria: ${materia}.
+
+As questões devem seguir o padrão da banca escolhida.
+
+Retorne SOMENTE JSON no formato:
+{
+  "questoes":[
+    {
+      "id":1,
+      "enunciado":"...",
+      "A":"...",
+      "B":"...",
+      "C":"...",
+      "D":"...",
+      "E":"...",
+      "gabarito":"A",
+      "tema":"Interpretação de Texto"
+    }
+  ]
+}
+  Retorne SOMENTE JSON no formato para a banca CEBRASPE:
+{
+  "questoes":[
+    {
+      "id":1,
+      "enunciado":"...",
+      "Certo":"",
+      "Errado":"",      
+      "gabarito":"A",
+      "tema":"Interpretação de Texto"
+    }
+  ]
+}
+    `;
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
+
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [{ text: prompt }]
+          }
+        ]
+      })
+    });
+
+    if (!resp.ok) throw new Error("Gemini error: " + resp.status);
+
+    const json = await resp.json();
+
+    let content = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+
+    content = content
+      .replace(/^\s*```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "");
+
+    try {
+      return JSON.parse(content);
+    } catch (e) {
+      const match = content.match(/\{[\s\S]*\}$/);
+      if (match) return JSON.parse(match[0]);
+      throw new Error("Resposta do Gemini não contém JSON válido");
+    }
+  }
+
+  return generateSampleLocal(qtd, materia, banca);
+}
+
+
+function generateSampleLocal(qtd, materia, banca){
+  const temas = {
+    'Português': ['Interpretação','Ortografia','Conectores'],
+    'Regência': ['Verbal','Nominal'],
+    'Concordância': ['Nominal','Verbal'],
+    'Crase/Colocação': ['Crase','Próclise'],
+    'Interpretação': ['Inferência','Coesão']
+  };
+  const arr = [];
+  for(let i=0;i<qtd;i++){
+    const tema = (temas[materia]||['Geral'])[i % (temas[materia]?.length||1)];
+    arr.push({
+      id: i+1,
+      enunciado: `(${tema}) Enunciado de exemplo ${i+1} sobre ${materia}`,
+      A: `Alternativa A ${i+1}`,
+      B: `Alternativa B ${i+1}`,
+      C: `Alternativa C ${i+1}`,
+      D: `Alternativa D ${i+1}`,
+      E: `Alternativa E ${i+1}`,
+      gabarito: ['A','B','C','D','E'][i % 5],
+      tema
+    });
+  }
+  return {questoes: arr};
+}
+
+/* render quiz to UI */
+let currentQuiz = null;
+function renderQuiz(quizObj, meta){
+  currentQuiz = {meta, quizObj};
+  $('quizArea').innerHTML = '';
+  $('jsonPreview').textContent = JSON.stringify({meta,quizObj}, null, 2);
+  const container = document.createElement('div');
+  quizObj.questoes.forEach((q,i) => {
+    const card = document.createElement('div');
+    card.className = 'mb-3 p-2';
+        // verifica se é CEBRASPE para usar Certo/Errado
+    if(meta.banca === "CEBRASPE"){
+      card.innerHTML = `
+        <p class="mb-1"><strong>${i+1}.</strong> ${q.enunciado}</p>
+        <div class="small-muted mb-1"><em>Tema: ${q.tema || meta.materia}</em></div>
+        <div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="q${i}" id="q${i}Certo" value="Certo">
+            <label class="form-check-label" for="q${i}Certo">Certo) ${q.Certo}</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="q${i}" id="q${i}Errado" value="Errado">
+            <label class="form-check-label" for="q${i}Errado">Errado) ${q.Errado}</label>
+          </div>
+        </div>
+      `;
+    } else {
+      // para outras bancas continua A–E
+      card.innerHTML = `
+        <p class="mb-1"><strong>${i+1}.</strong> ${q.enunciado}</p>
+        <div class="small-muted mb-1"><em>Tema: ${q.tema || meta.materia}</em></div>
+        <div>
+          ${['A','B','C','D','E'].map(opt => `
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="q${i}" id="q${i}${opt}" value="${opt}">
+              <label class="form-check-label" for="q${i}${opt}">${opt}) ${q[opt]}</label>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    container.appendChild(card);
+  });
+
+  $('quizArea').appendChild(container);
+  $('finalizeBtn').disabled = false;
+}
+
+/* finalize & scoring -> compute weaknesses and save session 
+function finalizeAndSave(){
+  if(!currentQuiz) return alert('Nenhum questionário ativo.');
+  const quiz = currentQuiz.quizObj;
+  const meta = currentQuiz.meta;
+  let correct = 0, wrong = 0;
+  const weaknesses = {}; // tema -> wrongCount
+  const answers = [];
+
+  quiz.questoes.forEach((q, i) => {
+    const sel = document.querySelector(`input[name="q${i}"]:checked`);
+    const chosen = sel ? sel.value : null;
+    const isCorrect = chosen && chosen.toUpperCase() === q.gabarito.toUpperCase();
+    answers.push({id:q.id, chosen, correct:q.gabarito});
+    if(isCorrect) correct++; else { wrong++; const tema = q.tema || meta.materia; weaknesses[tema] = (weaknesses[tema]||0)+1; }
+  });
+
+  const scorePct = Math.round((correct / (quiz.questoes.length||1)) * 100);
+  const session = {
+    id: 's-'+Date.now(),
+    date: new Date().toISOString(),
+    banca: meta.banca,
+    materia: meta.materia,
+    qtd: quiz.questoes.length,
+    questions: quiz.questoes,
+    answers,
+    correctCount: correct,
+    wrongCount: wrong,
+    scorePct,
+    weaknesses
+  };
+
+  saveSession(session);
+  // show results
+  $('resAcertos').textContent = correct;
+  $('resErros').textContent = wrong;
+  $('resPerc').textContent = scorePct;
+  $('quickSuggestions').innerHTML = generateSuggestionHTML(weaknesses);
+  $('resultSummary').style.display = 'block';
+  // disable finalize to avoid duplicates
+  $('finalizeBtn').disabled = true;
+}
+*/
+/* finalize & scoring -> compute weaknesses and save session */
+function finalizeAndSave(){
+  if(!currentQuiz) return alert('Nenhum questionário ativo.');
+  const quiz = currentQuiz.quizObj;
+  const meta = currentQuiz.meta;
+  let correct = 0, wrong = 0;
+  const weaknesses = {}; // tema -> wrongCount
+  const answers = [];
+
+  quiz.questoes.forEach((q, i) => {
+    const sel = document.querySelector(`input[name="q${i}"]:checked`);
+    const chosen = sel ? sel.value : null;
+    const isCorrect = chosen && chosen.toUpperCase() === q.gabarito.toUpperCase();
+    answers.push({id:q.id, chosen, correct:q.gabarito});
+    const labels = document.querySelectorAll(`input[name="q${i}"] + label`);
+    labels.forEach(label => label.style.textDecoration = ''); // reset
+    if(isCorrect) {
+      correct++; 
+      if(sel) sel.nextElementSibling.style.color = 'limegreen';
+    } else { 
+      wrong++; 
+      const tema = q.tema || meta.materia; 
+      weaknesses[tema] = (weaknesses[tema]||0)+1; 
+      if(sel) sel.nextElementSibling.style.color = 'red';
+      // destaca a certa também
+      const correctLabel = Array.from(labels).find(l => l.htmlFor.endsWith(q.gabarito));
+      if(correctLabel) correctLabel.style.color = 'limegreen';
+    }
+  });
+
+  const scorePct = Math.round((correct / (quiz.questoes.length||1)) * 100);
+  const session = {
+    id: 's-'+Date.now(),
+    date: new Date().toISOString(),
+    banca: meta.banca,
+    materia: meta.materia,
+    qtd: quiz.questoes.length,
+    questions: quiz.questoes,
+    answers,
+    correctCount: correct,
+    wrongCount: wrong,
+    scorePct,
+    weaknesses
+  };
+
+  saveSession(session);
+  // show results
+  $('resAcertos').textContent = correct;
+  $('resErros').textContent = wrong;
+  $('resPerc').textContent = scorePct;
+  $('quickSuggestions').innerHTML = generateSuggestionHTML(weaknesses);
+  $('resultSummary').style.display = 'block';
+  $('finalizeBtn').disabled = true;
+}
+
+/* view / delete handlers for history */
+$('historyList').addEventListener('click', (ev) => {
+  const btn = ev.target.closest('button');
+  if(!btn) return;
+  const idx = Number(btn.dataset.idx || 0);
+  const all = getStorage();
+  const session = all[idx];
+  if(btn.dataset.action === 'view'){
+    $('jsonPreview').textContent = JSON.stringify(session, null, 2);
+    // 🔹 NOVO: Recarrega o questionário para poder responder novamente
+    const quizObj = {questoes: session.questions};
+    renderQuiz(quizObj, {banca: session.banca, materia: session.materia, qtd: session.qtd});
+  } else if(btn.dataset.action === 'del'){
+    if(!confirm('Apagar esta sessão?')) return;
+    all.splice(idx,1);
+    setStorage(all);
+    refreshUI();
+  }
+});
+
+/* suggestions: map themes to study links (basic) */
+const STUDY_REFS = {
+  'Regência': ['https://www.google.com/search?q=regência+verbal+nominal'],
+  'Verbal': ['https://www.google.com/search?q=regência+verbal'],
+  'Nominal': ['https://www.google.com/search?q=regência+nominal'],
+  'Concordância': ['https://www.google.com/search?q=concordância+verbal+nominal'],
+  'Crase': ['https://www.google.com/search?q=crase+uso'],
+  'Próclise': ['https://www.google.com/search?q=colocação+pronominal'],
+  'Interpretação': ['https://www.google.com/search?q=interpretação+de+textos'],
+  'Inferência': ['https://www.google.com/search?q=inferência+interpretação'],
+  'Coesão': ['https://www.google.com/search?q=coesão+coerência']
+};
+
+function generateSuggestionHTML(weaknesses){
+  const entries = Object.entries(weaknesses).sort((a,b)=>b[1]-a[1]);
+  if(entries.length === 0) return '<span class="small-muted">Tudo certo — sem erros registrados.</span>';
+  return entries.map(([tema,count]) => {
+    const links = (STUDY_REFS[tema] || [`https://www.google.com/search?q=${encodeURIComponent(tema+' estudo')}`]).slice(0,2);
+    return `<div><strong>${tema}</strong>: ${count} erro(s). Estude: ${links.map(l=>`<a target="_blank" href="${l}">link</a>`).join(' • ')}</div>`;
+  }).join('');
+}
+
+/* Dashboard updates */
+let lineChart = null, radarChart = null;
+function updateDashboard(all){
+  // line chart: last 12 session scores
+  const scores = all.map(s=>s.scorePct).slice(0,50).reverse();
+  const labels = all.map((s,i)=> new Date(s.date).toLocaleDateString()).slice(0,50).reverse();
+  if(lineChart) lineChart.destroy();
+  const ctx = $('lineChart').getContext('2d');
+  lineChart = new Chart(ctx, {
+    type:'line',
+    data:{labels, datasets:[{label:'% de acertos', data:scores, borderWidth:2, fill:false}]},
+    options:{plugins:{legend:{display:false}}, scales:{y:{min:0,max:100}}}
+  });
+
+  // best / last
+  const best = all.length ? Math.max(...all.map(s=>s.scorePct)) : '—';
+  const last = all.length ? all[0].scorePct : '—';
+  $('bestScore').textContent = best;
+  $('lastScore').textContent = last;
+
+  // ranking by materia -> average score
+  const byMat = {};
+  all.forEach(s => {
+    byMat[s.materia] = byMat[s.materia] || {sum:0,count:0};
+    byMat[s.materia].sum += s.scorePct; byMat[s.materia].count++;
+  });
+  const ranking = Object.entries(byMat).map(([mat,v])=>({mat,avg: Math.round(v.sum/v.count)})).sort((a,b)=>b.avg-a.avg);
+  const rankArea = $('rankingArea'); rankArea.innerHTML = '';
+  if(ranking.length===0){ rankArea.innerHTML = '<div class="small-muted">Sem dados.</div>'; } else {
+    ranking.forEach(r=>{
+      const div = document.createElement('div');
+      div.className = 'd-flex justify-content-between mb-1';
+      div.innerHTML = `<div>${r.mat}</div><div><strong>${r.avg}%</strong></div>`;
+      rankArea.appendChild(div);
+    });
+  }
+
+  // radar: weaknesses aggregation across sessions
+  const weakAgg = {};
+  all.forEach(s=>{
+    for(const [tema,count] of Object.entries(s.weaknesses || {})){
+      weakAgg[tema] = (weakAgg[tema]||0) + count;
+    }
+  });
+  const radarLabels = Object.keys(weakAgg);
+  const radarData = radarLabels.map(l=>weakAgg[l]);
+  if(radarChart) radarChart.destroy();
+  const ctx2 = $('radarChart').getContext('2d');
+  radarChart = new Chart(ctx2, {
+    type:'radar',
+    data:{labels: radarLabels, datasets:[{label:'Erros por tema', data:radarData, borderWidth:2, fill:true}]},
+    options:{scales:{r:{beginAtZero:true}}}
+  });
+}
+
+/* UI actions: generate / finalize / discard / sample / export / import */
+$('generateBtn').addEventListener('click', async () => {
+  const banca = $('banca').value;
+  const materia = $('materia').value;
+  const qtd = Number($('qtd').value) || 10;
+  const apiKey = $('apiKey').value.trim();
+
+  $('generateBtn').disabled = true; $('generateBtn').textContent = 'Gerando...';
+  try {
+    const res = await generateQuiz({banca,materia,qtd,apiKey});
+    // ensure structure
+    if(!res || !Array.isArray(res.questoes)) throw new Error('Formato inválido');
+    renderQuiz(res, {banca,materia,qtd});
+  } catch(err){
+    alert('Erro: ' + err.message);
+    console.error(err);
+  } finally {
+    $('generateBtn').disabled = false; $('generateBtn').textContent = 'Gerar Questionário';
+  }
+});
+
+$('loadSample').addEventListener('click', async () => {
+  const materia = $('materia').value;
+  const banca = $('banca').value;
+  const qtd = Number($('qtd').value) || 10;
+  const sample = generateSampleLocal(qtd, materia, banca);
+  renderQuiz(sample, {banca,materia,qtd});
+});
+
+$('finalizeBtn').addEventListener('click', () => finalizeAndSave());
+$('discardBtn').addEventListener('click', () => {
+  currentQuiz = null; $('quizArea').innerHTML = 'Nenhum questionário gerado.'; $('jsonPreview').textContent = '—'; $('finalizeBtn').disabled = true; $('resultSummary').style.display='none';
+});
+
+/* export / import */
+$('exportAll').addEventListener('click', () => {
+  const all = getStorage();
+  const blob = new Blob([JSON.stringify(all, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `simulados_backup_${new Date().toISOString().slice(0,19)}.json`; a.click(); URL.revokeObjectURL(url);
+});
+
+$('importBtn').addEventListener('click', ()=> $('importFile').click());
+$('importFile').addEventListener('change', async (ev)=> {
+  const f = ev.target.files[0];
+  if(!f) return;
+  const txt = await f.text();
+  try{
+    const parsed = JSON.parse(txt);
+    if(!Array.isArray(parsed)) throw new Error('Formato inválido');
+    setStorage(parsed);
+    refreshUI();
+    alert('Importação concluída.');
+  }catch(e){ alert('Erro no arquivo: '+e.message); }
+});
+
+/* init */
+refreshUI();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
